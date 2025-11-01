@@ -1,0 +1,30 @@
+Vagrant.configure("2") do |config|
+  config.vm.box = "ubuntu/focal64"
+  config.vm.hostname = "db.local"
+  config.vm.network "private_network", ip: "192.168.56.12"
+
+  config.vm.provider "virtualbox" do |vb|
+    vb.memory = 1024
+  end
+
+  # Provisioning: Install and start MySQL
+  config.vm.provision "shell", inline: <<-SHELL
+    echo "Updating system packages..."
+    apt-get update -y
+
+    echo "Installing MySQL Server..."
+    debconf-set-selections <<< 'mysql-server mysql-server/root_password password root'
+    debconf-set-selections <<< 'mysql-server mysql-server/root_password_again password root'
+    apt-get install -y mysql-server
+
+    echo "Configuring MySQL to accept remote connections..."
+    sed -i "s/bind-address.*/bind-address = 0.0.0.0/" /etc/mysql/mysql.conf.d/mysqld.cnf
+    systemctl restart mysql
+    systemctl enable mysql
+
+    echo "Granting remote access to root user..."
+    mysql -uroot -proot -e "GRANT ALL PRIVILEGES ON *.* TO 'root'@'%' IDENTIFIED BY 'root'; FLUSH PRIVILEGES;"
+
+    echo "✅ MySQL installed and configured successfully!"
+  SHELL
+end
